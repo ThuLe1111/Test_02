@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý PYC - Phòng Sản phẩm Chữ ký số</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        /* === SYSTEM DESIGN SYSTEM & VARIABLES === */
+        :root {
+            --primary: #4f46e5;
+            --primary-dark: #4338ca;
+            --primary-light: #e0e7ff;
+            --neutral-dark: #0f172a;
+            --neutral-light: #f8fafc;
+            --text-main: #334155;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
+            --white: #ffffff;
+            
+            /* Status Colors */
+            --color-draft: #94a3b8;
+            --bg-draft: #f1f5f9;
+            --color-pending: #d97706;
+            --bg-pending: #fef3c7;
+            --color-approved: #2563eb;
+            --bg-approved: #dbeafe;
+            --color-progress: #0284c7;
+            --bg-progress: #e0f2fe;
+            --color-done: #16a34a;
+            --bg-done: #dcfce7;
+            --color-rejected: #dc2626;
+            --bg-rejected: #fee2e2;
+            --color-cancelled: #4b5563;
+            --bg-cancelled: #e5e7eb;
+            
+            /* Priority Colors */
+            --pri-high: #ef4444;
+            --pri-medium: #f59e0b;
+            --pri-low: #10b981;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: var(--text-main);
+            min-height: 100vh;
+        }
+
+        /* === AUTHENTICATION OVERLAY LAYER === */
+        #auth-container {
+            display: none;
+            position: fixed;
+            top:0; left:0; width:100%; height:100%;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            z-index: 9999;
+        }
+        .auth-card {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--white);
+            width: 400px;
+            padding: 2.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        }
+        .auth-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .auth-header h2 {
+            font-size: 1.5rem;
+            color: var(--neutral-dark);
+            font-weight: 700;
+        }
+        .auth-header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.5rem;
+        }
+        .account-hint-box {
+            background-color: var(--neutral-light);
+            border: 1px dashed var(--border-color);
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            margin-top: 1rem;
+            font-size: 0.8rem;
+            color: var(--text-main);
+            line-height: 1.5;
+        }
+
+        /* === MAIN APPLICATION LAYOUT === */
+        #app-wrapper {
+            display: none; /* Controlled by Auth State */
+        }
+        .app-container {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            min-height: 100vh;
+        }
+        .sidebar-cell {
+            display: table-cell;
+            width: 260px;
+            background-color: var(--neutral-dark);
+            vertical-align: top;
+            padding: 2rem 1rem;
+        }
+        .main-cell {
+            display: table-cell;
+            vertical-align: top;
+            padding: 2rem 2.5rem;
+        }
+
+        /* Sidebar UI */
+        .brand-logo {
+            padding: 0 1rem 1.5rem 1rem;
+            border-bottom: 1px solid #1e293b;
+            margin-bottom: 1.5rem;
+        }
+        .brand-logo h2 {
+            color: var(--white);
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+        .user-profile-summary {
+            padding: 0 1rem 1.5rem 1rem;
+            border-bottom: 1px solid #1e293b;
+            margin-bottom: 1.5rem;
+        }
+        .user-profile-summary .u-name {
+            color: var(--white);
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        .user-profile-summary .u-role {
+            color: #64748b;
+            font-size: 0.75rem;
+            margin-top: 2px;
+        }
+
+        .nav-menu { list-style: none; }
+        .nav-item {
+            padding: 0.75rem 1rem;
+            color: #94a3b8;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+        .nav-item:hover { background-color: #1e293b; color: var(--white); }
+        .nav-item.active { background-color: var(--primary); color: var(--white); }
+        .nav-item.logout-btn {
+            margin-top: 3rem;
+            color: #f87171;
+            border: 1px dashed rgba(248, 113, 113, 0.2);
+        }
+        .nav-item.logout-btn:hover { background-color: #991b1b; color: var(--white); }
+
+        /* Top Header Area */
+        .top-header {
+            display: block;
+            margin-bottom: 2rem;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 1rem;
+        }
+        .top-header h1 { font-size: 1.75rem; color: var(--neutral-dark); font-weight: 700; }
+        .top-header p { font-size: 0.9rem; color: var(--text-muted); margin-top: 4px; }
+
+        /* === DASHBOARD MODULE CARD === */
+        .metrics-grid {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 1rem 0;
+            margin-left: -1rem;
+            margin-bottom: 2rem;
+        }
+        .metric-card-cell { display: table-cell; }
+        .metric-card {
+            background: var(--white);
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+        }
+        .metric-card h3 { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.5rem; }
+        .metric-card .value { font-size: 1.8rem; font-weight: 700; color: var(--neutral-dark); }
+
+        /* === COMPONENTS & UI ELEMENTS === */
+        .card-panel {
+            background: var(--white);
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .panel-title { font-size: 1.1rem; font-weight: 600; color: var(--neutral-dark); margin-bottom: 1.25rem; }
+
+        /* Form Controls */
+        .search-filter-layout { display: table; width: 100%; margin-bottom: 1rem; }
+        .sf-cell { display: table-cell; vertical-align: middle; padding-right: 1rem; }
+        .form-input {
+            width: 100%; padding: 0.6rem 0.75rem;
+            border: 1px solid var(--border-color); border-radius: 0.375rem;
+            font-family: inherit; font-size: 0.875rem; color: var(--text-main); outline: none;
+        }
+        .form-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
+
+        /* Buttons */
+        .btn {
+            display: inline-block; padding: 0.6rem 1.2rem; font-size: 0.875rem; font-weight: 500;
+            border-radius: 0.375rem; cursor: pointer; border: 1px solid transparent; text-align: center;
+        }
+        .btn-primary { background-color: var(--primary); color: var(--white); }
+        .btn-primary:hover { background-color: var(--primary-dark); }
+        .btn-secondary { background-color: #f1f5f9; color: var(--text-main); border-color: var(--border-color); }
+        .btn-secondary:hover { background-color: #e2e8f0; }
+        .btn-danger { background-color: var(--pri-high); color: var(--white); }
+        .btn-success { background-color: var(--color-done); color: var(--white); }
+        .btn-sm { padding: 0.3rem 0.6rem; font-size: 0.75rem; border-radius: 0.25rem; }
+
+        /* Data Tables */
+        .data-table { width: 100%; border-collapse: collapse; text-align: left; }
+        .data-table th {
+            background-color: #f8fafc; padding: 0.75rem 1rem; font-weight: 600; font-size: 0.8rem;
+            color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color);
+        }
+        .data-table td { padding: 1rem; font-size: 0.875rem; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+        .data-table tr:hover td { background-color: #f8fafc; }
+
+        /* Badges */
+        .badge { display: inline-block; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-weight: 500; border-radius: 9999px; }
+        .badge-priority-high { background-color: #fee2e2; color: var(--pri-high); }
+        .badge-priority-medium { background-color: #fef3c7; color: var(--pri-medium); }
+        .badge-priority-low { background-color: #d1fae5; color: var(--pri-low); }
+
+        /* Pagination Layout */
+        .pagination-bar { display: block; text-align: right; margin-top: 1rem; }
+        .pagination-info { display: inline-block; font-size: 0.85rem; color: var(--text-muted); margin-right: 1rem; vertical-align: middle; }
+
+        /* === MODAL POPUP DIALOG === */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.6); display: none; z-index: 999;
+        }
+        .modal-wrapper {
+            position: absolute; top: 10%; left: 50%; transform: translateX(-50%);
+            width: 550px; background: var(--white); border-radius: 0.75rem; overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+        .modal-header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-color); background-color: var(--neutral-light); }
+        .modal-header h3 { font-size: 1.1rem; color: var(--neutral-dark); }
+        .modal-body { padding: 1.5rem; }
+        .modal-footer { padding: 1rem 1.5rem; border-top: 1px solid var(--border-color); text-align: right; background-color: var(--neutral-light); }
+        .form-group { margin-bottom: 1.25rem; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 500; color: var(--text-main); margin-bottom: 0.4rem; }
+
+        /* === TIMELINE AUDIT LOG === */
+        .timeline-container { position: relative; padding-left: 2rem; margin-top: 1rem; }
+        .timeline-container::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background-color: var(--border-color); }
+        .timeline-node { position: relative; margin-bottom: 1.5rem; }
+        .timeline-node::before { content: ''; position: absolute; left: -31px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background-color: var(--primary); border: 2px solid var(--white); }
+        .timeline-time { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
+        .timeline-action { font-size: 0.875rem; color: var(--neutral-dark); margin-top: 2px; }
+    </style>
+</head>
+<body>
+
+    <div id="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h2>Chữ Ký Số Studio</h2>
+                <p>Hệ thống Đăng nhập Phân quyền Nội bộ</p>
+            </div>
+            <form id="login-form" onsubmit="Auth.handleLogin(event)">
+                <div class="form-group">
+                    <label for="u-account">Tài khoản doanh nghiệp</label>
+                    <input type="text" id="u-account" class="form-input" required placeholder="Nhập username nhân viên...">
+                </div>
+                <div class="form-group">
+                    <label for="u-password">Mật khẩu</label>
+                    <input type="password" id="u-password" class="form-input" required placeholder="••••••••">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">Xác thực tài khoản</button>
+            </form>
+            <div class="account-hint-box">
+                <b>💡 Tài khoản Demo kiểm thử hệ thống:</b><br>
+                • Trưởng phòng: <code>manager</code> (Mật khẩu bất kỳ)<br>
+                • Nhân viên sản phẩm 1: <code>po_minh</code> (Mật khẩu bất kỳ)<br>
+                • Nhân viên sản phẩm 2: <code>po_lan</code> (Mật khẩu bất kỳ)
+            </div>
+        </div>
+    </div>
+
+    <div id="app-wrapper">
+        <div class="app-container">
+            <aside class="sidebar-cell">
+                <div class="brand-logo">
+                    <h2>SmartCA Enterprise</h2>
+                </div>
+                <div class="user-profile-summary">
+                    <div class="u-name" id="session-user-name">Loading...</div>
+                    <div class="u-role" id="session-user-role">Loading...</div>
+                </div>
+                <ul class="nav-menu">
+                    <li class="nav-item active" onclick="Router.go('dashboard')">Bàn làm việc (Dashboard)</li>
+                    <li class="nav-item" onclick="Router.go('pyc-list')">Danh sách Phiếu PYC</li>
+                    <li class="nav-item" id="nav-approval-node" onclick="Router.go('approval')">Hội đồng Thẩm định (Admin)</li>
+                    <li class="nav-item" onclick="Router.go('reports')">Báo cáo Release Kế hoạch</li>
+                    <li class="nav-item logout-btn" onclick="Auth.handleLogout()">Đăng xuất hệ thống</li>
+                </ul>
+            </aside>
+
+            <main class="main-cell">
+                <header class="top-header">
+                    <h1 id="view-title">Bàn làm việc</h1>
+                    <p id="view-desc">Số liệu tổng quan chiến dịch phát triển tính năng sản phẩm.</p>
+                </header>
+
+                <div id="viewport"></div>
+            </main>
+        </div>
+    </div>
+
+    <div id="form-modal" class="modal-overlay">
+        <div class="modal-wrapper">
+            <div class="modal-header">
+                <h3 id="modal-headline">Khởi tạo Phiếu yêu cầu mới</h3>
+            </div>
+            <form id="pyc-action-form" onsubmit="ViewPYC.handleSave(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="f-id">
+                    <div class="form-group">
+                        <label for="f-name">Tên Phiếu yêu cầu (PYC)</label>
+                        <input type="text" id="f-name" class="form-input" required placeholder="Ví dụ: Tích hợp phương thức ký số từ xa HSM">
+                    </div>
+                    <div class="form-group">
+                        <label for="f-desc">Mô tả chi tiết nghiệp vụ</label>
+                        <textarea id="f-desc" class="form-input" rows="4" required placeholder="Mô tả phân hệ tính năng, luồng dữ liệu..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="f-priority">Độ ưu tiên dự án</label>
+                        <select id="f-priority" class="form-input">
+                            <option value="Low">Low - Phổ thông</option>
+                            <option value="Medium">Medium - Quan trọng</option>
+                            <option value="High">High - Khẩn cấp</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="f-deadline">Hạn định Phát triển (Deadline CNTT)</label>
+                        <input type="date" id="f-deadline" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="f-release">Ngày phát hành dự kiến (Release Date)</label>
+                        <input type="date" id="f-release" class="form-input" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="Modal.close('form-modal')">Đóng</button>
+                    <button type="submit" class="btn btn-primary">Lưu dữ liệu phiếu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="audit-modal" class="modal-overlay">
+        <div class="modal-wrapper">
+            <div class="modal-header">
+                <h3>Vết kiểm toán số (Audit Log) - Nhật ký PYC</h3>
+            </div>
+            <div class="modal-body">
+                <div id="audit-timeline-content" class="timeline-container"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="Modal.close('audit-modal')">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="reject-modal" class="modal-overlay">
+        <div class="modal-wrapper">
+            <div class="modal-header">
+                <h3>Từ chối phê duyệt yêu cầu</h3>
+            </div>
+            <form id="reject-action-form" onsubmit="ViewApproval.confirmReject(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="f-reject-id">
+                    <div class="form-group">
+                        <label for="f-reject-reason">Lý do từ chối cụ thể (Gửi lại PO)</label>
+                        <textarea id="f-reject-reason" class="form-input" rows="4" required placeholder="Ghi rõ lý do không duyệt thương thảo nội bộ..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="Modal.close('reject-modal')">Quay lại</button>
+                    <button type="submit" class="btn btn-danger">Xác nhận Từ chối</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * AUTHENTICATION & SESSION MANAGEMENT SERVICE
+         */
+        const Auth = {
+            sessionKey: 'SMART_CA_AUTH_SESSION',
+            users: {
+                'manager': { username: 'manager', name: 'Nguyễn Văn Quản Lý', role: 'Manager' },
+                'po_minh': { username: 'po_minh', name: 'Lê Hoàng Minh (PO-HSM)', role: 'PO' },
+                'po_lan': { username: 'po_lan', name: 'Phạm Phương Lan (PO-App)', role: 'PO' }
+            },
+            checkSession() {
+                const session = localStorage.getItem(this.sessionKey);
+                if (session && this.users[session]) {
+                    this.applySession(this.users[session]);
+                } else {
+                    this.clearSession();
+                }
+            },
+            handleLogin(e) {
+                e.preventDefault();
+                const account = document.getElementById('u-account').value.trim().toLowerCase();
+                if (this.users[account]) {
+                    localStorage.setItem(this.sessionKey, account);
+                    this.applySession(this.users[account]);
+                } else {
+                    alert('Tài khoản doanh nghiệp không tồn tại trên hệ thống!');
+                }
+            },
+            handleLogout() {
+                if (confirm('Xác nhận đăng xuất khỏi hệ thống điều phối sản phẩm?')) {
+                    this.clearSession();
+                }
+            },
+            applySession(user) {
+                document.getElementById('auth-container').style.display = 'none';
+                document.getElementById('app-wrapper').style.display = 'block';
+                document.getElementById('session-user-name').innerText = user.name;
+                document.getElementById('session-user-role').innerText = user.role === 'Manager' ? 'Trưởng phòng sản phẩm' : 'Chuyên viên PO';
+                
+                // Authorization UI Trimming
+                const approvalNode = document.getElementById('nav-approval-node');
+                if (user.role === 'Manager') {
+                    approvalNode.style.display = 'block';
+                } else {
+                    approvalNode.style.display = 'none';
+                }
+                
+                Router.go('dashboard');
+            },
+            clearSession() {
+                localStorage.removeItem(this.sessionKey);
+                document.getElementById('app-wrapper').style.display = 'none';
+                document.getElementById('auth-container').style.display = 'block';
+                document.getElementById('login-form').reset();
+            },
+            getUserCtx() {
+                const session = localStorage.getItem(this.sessionKey);
+                return this.users[session] || null;
+            }
+        };
+
+        /**
+         * GLOBAL DATABASE STORAGE ENGINE (LocalStorage Proxy with Owner Tracking)
+         */
+        const DB = {
+            storageKey: 'SMART_CA_PYC_DB_V2',
+            init() {
+                if (!localStorage.getItem(this.storageKey)) {
+                    const sampleCollection = [
+                        { id: 1001, name: "Nâng cấp thuật toán mã hóa SHA-256 cho chứng thư số", desc: "Cập nhật hạ tầng bảo mật theo tiêu chuẩn kỹ thuật mới.", priority: "High", deadline: "2026-06-15", release: "2026-06-30", status: "Pending Approval", owner: "po_minh", audit: [{ time: "22/05/2026, 08:30:00", text: "PO Khởi tạo bản nháp" }, { time: "22/05/2026, 09:15:00", text: "Submit gửi duyệt" }], rejectReason: "" },
+                        { id: 1002, name: "Tích hợp SDK SmartCA vào ứng dụng Ngân hàng đối tác A", desc: "Giải pháp ký số từ xa trực tiếp trên cổng thanh toán Mobile Banking.", priority: "Medium", deadline: "2026-07-01", release: "2026-07-15", status: "In Progress", owner: "po_lan", audit: [{ time: "20/05/2026, 14:22:11", text: "Trưởng phòng duyệt phiếu, chuyển giao CNTT" }], rejectReason: "" },
+                        { id: 1003, name: "Xây dựng cổng Web ký số tài liệu định dạng PDF/XML", desc: "Giao diện trực quan cho người dùng doanh nghiệp upload ký số hàng loạt.", priority: "Low", deadline: "2026-05-20", release: "2026-05-25", status: "Done", owner: "po_minh", audit: [{ time: "10/05/2026, 11:00:00", text: "Đội CNTT hoàn tất kiểm thử và đóng tính năng" }], rejectReason: "" },
+                        { id: 1004, name: "Hệ thống tự động gia hạn Chứng thư số doanh nghiệp", desc: "Module quét dữ liệu và cảnh báo, gia hạn qua SMS/Email OTP.", priority: "High", deadline: "2026-05-10", release: "2026-05-15", status: "Draft", owner: "po_lan", audit: [{ time: "18/05/2026, 16:45:19", text: "Khởi tạo tài liệu nháp" }], rejectReason: "" },
+                        { id: 1005, name: "Tối ưu hóa tốc độ kết nối Thiết bị mật mã HSM", desc: "Khắc phục tình trạng nghẽn hàng đợi ký số trong khung giờ cao điểm.", priority: "High", deadline: "2026-04-30", release: "2026-05-05", status: "Rejected", owner: "po_minh", audit: [{ time: "01/05/2026, 09:00:00", text: "Trưởng phòng từ chối duyệt" }], rejectReason: "Kế hoạch CNTT bị trùng lịch kiểm toán hệ thống." }
+                    ];
+                    this.save(sampleCollection);
+                }
+            },
+            fetch() {
+                const allData = JSON.parse(localStorage.getItem(this.storageKey)) || [];
+                const user = Auth.getUserCtx();
+                
+                // SECURITY LAYER: PO only sees their own tasks. Manager sees everything.
+                if (user && user.role === 'PO') {
+                    return allData.filter(item => item.owner === user.username);
+                }
+                return allData;
+            },
+            fetchAllAdmin() {
+                return JSON.parse(localStorage.getItem(this.storageKey)) || [];
+            },
+            save(dataset) {
+                localStorage.setItem(this.storageKey, JSON.stringify(dataset));
+            }
+        };
+
+        /**
+         * CORE BUSINESS LOGIC SERVICE LAYER
+         */
+        const PYCService = {
+            createPYC(entity) {
+                const data = DB.fetchAllAdmin(); // Fetch full record set to compute continuous increment ID
+                const user = Auth.getUserCtx();
+                const newId = data.length > 0 ? Math.max(...data.map(p => p.id)) + 1 : 1001;
+                
+                const record = {
+                    id: newId,
+                    name: entity.name,
+                    desc: entity.desc,
+                    priority: entity.priority,
+                    deadline: entity.deadline,
+                    release: entity.release,
+                    status: "Draft",
+                    owner: user ? user.username : "system",
+                    rejectReason: "",
+                    audit: [{ time: new Date().toLocaleString('vi-VN'), text: `Khởi tạo bởi [${user.name}]. Trạng thái: Draft.` }]
+                };
+                data.push(record);
+                DB.save(data);
+            },
+            updatePYC(id, updatedFields) {
+                const data = DB.fetchAllAdmin();
+                const index = data.findIndex(p => p.id == id);
+                if(index !== -1) {
+                    data[index] = { ...data[index], ...updatedFields };
+                    data[index].audit.push({ time: new Date().toLocaleString('vi-VN'), text: "Cập nhật hiệu chỉnh nội dung chi tiết của phiếu." });
+                    DB.save(data);
+                }
+            },
+            changeStatus(id, targetStatus, systemComment = "") {
+                const data = DB.fetchAllAdmin();
+                const index = data.findIndex(p => p.id == id);
+                if(index !== -1) {
+                    data[index].status = targetStatus;
+                    let logText = `Trạng thái chuyển thành: ${targetStatus}.`;
+                    if(systemComment) logText += ` Ghi chú: ${systemComment}`;
+                    data[index].audit.push({ time: new Date().toLocaleString('vi-VN'), text: logText });
+                    DB.save(data);
+                }
+            },
+            approvePYC(id) {
+                this.changeStatus(id, "Approved", "Trưởng phòng sản phẩm phê duyệt chính thức.");
+            },
+            rejectPYC(id, reason) {
+                const data = DB.fetchAllAdmin();
+                const index = data.findIndex(p => p.id == id);
+                if(index !== -1) {
+                    data[index].status = "Rejected";
+                    data[index].rejectReason = reason;
+                    data[index].audit.push({ time: new Date().toLocaleString('vi-VN'), text: `Bị từ chối bởi Trưởng phòng. Lý do: ${reason}` });
+                    DB.save(data);
+                }
+            }
+        };
+
+        /**
+         * REUSABLE UTILITIES & UI TRANSFORMS
+         */
+        const UIUtil = {
+            getStatusBadge(status) {
+                let color = 'var(--color-draft)', bg = 'var(--bg-draft)';
+                switch(status) {
+                    case 'Pending Approval': color = 'var(--color-pending)'; bg = 'var(--bg-pending)'; break;
+                    case 'Approved': color = 'var(--color-approved)'; bg = 'var(--bg-approved)'; break;
+                    case 'In Progress': color = 'var(--color-progress)'; bg = 'var(--bg-progress)'; break;
+                    case 'Done': color = 'var(--color-done)'; bg = 'var(--bg-done)'; break;
+                    case 'Rejected': color = 'var(--color-rejected)'; bg = 'var(--bg-rejected)'; break;
+                    case 'Cancelled': color = 'var(--color-cancelled)'; bg = 'var(--bg-cancelled)'; break;
+                }
+                return `<span class="badge" style="background-color:${bg}; color:${color}">${status}</span>`;
+            },
+            getPriorityBadge(pri) {
+                let cls = 'badge-priority-low';
+                if(pri === 'High') cls = 'badge-priority-high';
+                if(pri === 'Medium') cls = 'badge-priority-medium';
+                return `<span class="badge ${cls}">${pri}</span>`;
+            }
+        };
+
+        const Modal = {
+            open(targetId) { document.getElementById(targetId).style.display = 'block'; },
+            close(targetId) { document.getElementById(targetId).style.display = 'none'; }
+        };
+
+        /**
+         * APPLICATION ROUTING ENGINE
+         */
+        const Router = {
+            currentTrack: 'dashboard',
+            go(trackName) {
+                this.currentTrack = trackName;
+                const items = document.querySelectorAll('.nav-menu .nav-item');
+                items.forEach(node => node.classList.remove('active'));
+                
+                let title = "", desc = "";
+                let index = 0;
+                if(trackName === 'dashboard') { title = "Bàn làm việc"; desc = "Số liệu tổng quan chiến dịch và phân tích biểu đồ."; index = 0; }
+                if(trackName === 'pyc-list') { title = "Danh mục Phiếu yêu cầu"; desc = "Quản lý luồng xử lý và cập nhật tiến trình PYC."; index = 1; }
+                if(trackName === 'approval') { title = "Hội đồng Thẩm định"; desc = "Xét duyệt luồng nghiệp vụ PYC đang tồn đọng."; index = 2; }
+                if(trackName === 'reports') { title = "Báo cáo Kế hoạch Phát hành"; desc = "Thống kê dữ liệu phân phối theo mốc thời gian phát hành."; index = 3; }
+                
+                items[index].classList.add('active');
+                document.getElementById('view-title').innerText = title;
+                document.getElementById('view-desc').innerText = desc;
+                
+                this.compileView();
+            },
+            compileView() {
+                const targetNode = document.getElementById('viewport');
+                if(this.currentTrack === 'dashboard') ViewDashboard.render(targetNode);
+                if(this.currentTrack === 'pyc-list') ViewPYC.render(targetNode);
+                if(this.currentTrack === 'approval') ViewApproval.render(targetNode);
+                if(this.currentTrack === 'reports') ViewReports.render(targetNode);
+            }
+        };
+
+        /**
+         * MODULE 3: DASHBOARD VIEW ENGINE
+         */
+        const ViewDashboard = {
+            render(container) {
+                const data = DB.fetch(); // Scoped data based on role logic
+                const total = data.length;
+                const pending = data.filter(p => p.status === 'Pending Approval').length;
+                const progress = data.filter(p => p.status === 'In Progress').length;
+                
+                const currentDate = new Date();
+                const overdue = data.filter(p => {
+                    return new Date(p.deadline) < currentDate && !['Done', 'Cancelled', 'Rejected'].includes(p.status);
+                }).length;
+
+                container.innerHTML = `
+                    <div class="metrics-grid">
+                        <div class="metric-card-cell">
+                            <div class="metric-card"><h3>Tổng tích lũy PYC</h3><div class="value">${total}</div></div>
+                        </div>
+                        <div class="metric-card-cell">
+                            <div class="metric-card" style="border-left: 4px solid var(--color-pending);"><h3>Chờ thẩm định</h3><div class="value" style="color:var(--color-pending)">${pending}</div></div>
+                        </div>
+                        <div class="metric-card-cell">
+                            <div class="metric-card" style="border-left: 4px solid var(--color-progress);"><h3>CNTT xử lý</h3><div class="value" style="color:var(--color-progress)">${progress}</div></div>
+                        </div>
+                        <div class="metric-card-cell">
+                            <div class="metric-card" style="border-left: 4px solid var(--pri-high);"><h3>Yêu cầu quá hạn</h3><div class="value" style="color:var(--pri-high)">${overdue}</div></div>
+                        </div>
+                    </div>
+                    
+                    <div class="card-panel">
+                        <h3 class="panel-title">Tỷ trọng tiến độ trạng thái PYC hiện tại</h3>
+                        <div style="position:relative; height:240px; width:100%;">
+                            <canvas id="dashboard-chart-canvas"></canvas>
+                        </div>
+                    </div>
+                `;
+                this.loadChart(data);
+            },
+            loadChart(data) {
+                const ctx = document.getElementById('dashboard-chart-canvas').getContext('2d');
+                const states = ['Draft', 'Pending Approval', 'Approved', 'In Progress', 'Done', 'Rejected', 'Cancelled'];
+                const counts = states.map(s => data.filter(p => p.status === s).length);
+
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Bản nháp', 'Chờ duyệt', 'Đã duyệt', 'Đang xử lý', 'Hoàn thành', 'Từ chối', 'Đã hủy'],
+                        datasets: [{
+                            label: 'Số lượng Phiếu yêu cầu',
+                            data: counts,
+                            backgroundColor: ['#94a3b8', '#d97706', '#2563eb', '#0284c7', '#16a34a', '#dc2626', '#4b5563'],
+                            borderWidth: 0,
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                    }
+                });
+            }
+        };
+
+        /**
+         * MODULE 1 & MODULE 5: PYC LIST & SEARCH & ADVANCED OWNER FILTERS
+         */
+        const ViewPYC = {
+            page: 1,
+            size: 4,
+            filterSearch: "",
+            filterStatus: "",
+            filterPriority: "",
+            filterOwner: "",
+            
+            render(container) {
+                const user = Auth.getUserCtx();
+                const isManager = user && user.role === 'Manager';
+
+                container.innerHTML = `
+                    <div class="card-panel">
+                        <div class="search-filter-layout">
+                            <div class="sf-cell" style="width:30%;">
+                                <input type="text" id="filter-search" class="form-input" placeholder="Tìm theo tên/mã PYC..." value="${this.filterSearch}" oninput="ViewPYC.triggerFilter()">
+                            </div>
+                            <div class="sf-cell" style="width:20%;">
+                                <select id="filter-status" class="form-input" onchange="ViewPYC.triggerFilter()">
+                                    <option value="">-- Tất cả trạng thái --</option>
+                                    <option value="Draft" ${this.filterStatus==='Draft'?'selected':''}>Draft (Nháp)</option>
+                                    <option value="Pending Approval" ${this.filterStatus==='Pending Approval'?'selected':''}>Pending Approval (Chờ duyệt)</option>
+                                    <option value="Approved" ${this.filterStatus==='Approved'?'selected':''}>Approved (Đã duyệt)</option>
+                                    <option value="In Progress" ${this.filterStatus==='In Progress'?'selected':''}>In Progress (Đang làm)</option>
+                                    <option value="Done" ${this.filterStatus==='Done'?'selected':''}>Done (Hoàn thành)</option>
+                                    <option value="Rejected" ${this.filterStatus==='Rejected'?'selected':''}>Rejected (Từ chối)</option>
+                                    <option value="Cancelled" ${this.filterStatus==='Cancelled'?'selected':''}>Cancelled (Đã hủy)</option>
+                                </select>
+                            </div>
+                            <div class="sf-cell" style="width:20%;">
+                                <select id="filter-priority" class="form-input" onchange="ViewPYC.triggerFilter()">
+                                    <option value="">-- Tất cả độ ưu tiên --</option>
+                                    <option value="Low" ${this.filterPriority==='Low'?'selected':''}>Low</option>
+                                    <option value="Medium" ${this.filterPriority==='Medium'?'selected':''}>Medium</option>
+                                    <option value="High" ${this.filterPriority==='High'?'selected':''}>High</option>
+                                </select>
+                            </div>
+                            <div class="sf-cell" style="width:15%; display: ${isManager ? 'table-cell' : 'none'};">
+                                <select id="filter-owner" class="form-input" onchange="ViewPYC.triggerFilter()">
+                                    <option value="">-- Tất cả PO --</option>
+                                    <option value="po_minh" ${this.filterOwner==='po_minh'?'selected':''}>PO Minh</option>
+                                    <option value="po_lan" ${this.filterOwner==='po_lan'?'selected':''}>PO Lan</option>
+                                </select>
+                            </div>
+                            <div class="sf-cell" style="text-align:right; padding-right:0;">
+                                <button class="btn btn-primary" style="width:100%;" onclick="ViewPYC.openCreate()">+ Tạo PYC</button>
+                            </div>
+                        </div>
+
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:80px;">Mã số</th>
+                                    <th>Cấu trúc nghiệp vụ PYC</th>
+                                    <th style="width:90px;">Nhân sự</th>
+                                    <th style="width:100px;">Ưu tiên</th>
+                                    <th style="width:130px;">Trạng thái</th>
+                                    <th style="width:190px; text-align:right;">Thao tác nghiệp vụ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pyc-table-body"></tbody>
+                        </table>
+                        <div class="pagination-bar" id="pyc-pagination-container"></div>
+                    </div>
+                `;
+                this.tableFetch();
+            },
+            triggerFilter() {
+                this.filterSearch = document.getElementById('filter-search').value.trim();
+                this.filterStatus = document.getElementById('filter-status').value;
+                this.filterPriority = document.getElementById('filter-priority').value;
+                const ownerNode = document.getElementById('filter-owner');
+                if(ownerNode) this.filterOwner = ownerNode.value;
+                this.page = 1;
+                this.tableFetch();
+            },
+            tableFetch() {
+                let dataset = DB.fetch();
+                
+                if(this.filterSearch) {
+                    const searchLower = this.filterSearch.toLowerCase();
+                    dataset = dataset.filter(p => p.id.toString().includes(searchLower) || p.name.toLowerCase().includes(searchLower));
+                }
+                if(this.filterStatus) dataset = dataset.filter(p => p.status === this.filterStatus);
+                if(this.filterPriority) dataset = dataset.filter(p => p.priority === this.filterPriority);
+                if(this.filterOwner) dataset = dataset.filter(p => p.owner === this.filterOwner);
+
+                const totalRows = dataset.length;
+                const maxPage = Math.ceil(totalRows / this.size) || 1;
+                if(this.page > maxPage) this.page = maxPage;
+                
+                const begin = (this.page - 1) * this.size;
+                const sliceData = dataset.slice(begin, begin + this.size);
+
+                const tbody = document.getElementById('pyc-table-body');
+                if(sliceData.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:2rem;">Không tìm thấy dữ liệu PYC phù hợp.</td></tr>`;
+                    document.getElementById('pyc-pagination-container').innerHTML = "";
+                    return;
+                }
+
+                tbody.innerHTML = sliceData.map(p => {
+                    let actions = "";
+                    if(p.status === 'Draft') {
+                        actions += `<button class="btn btn-secondary btn-sm" onclick="ViewPYC.openEdit(${p.id})">Sửa</button> `;
+                        actions += `<button class="btn btn-success btn-sm" onclick="ViewPYC.submitApproval(${p.id})">Gửi duyệt</button> `;
+                    } else if(['Approved', 'In Progress'].includes(p.status)) {
+                        actions += `<button class="btn btn-secondary btn-sm" onclick="ViewPYC.promptNextStatus(${p.id}, '${p.status}')">Đổi trạng thái</button> `;
+                    }
+                    actions += `<button class="btn btn-secondary btn-sm" style="background-color:#e0f2fe; color:#0369a1;" onclick="ViewPYC.showAudit(${p.id})">Logs</button>`;
+
+                    return `
+                        <tr>
+                            <td><b>#${p.id}</b></td>
+                            <td>
+                                <div style="font-weight:600; color:var(--neutral-dark);">${p.name}</div>
+                                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">${p.desc}</div>
+                                ${p.rejectReason ? `<div style="font-size:0.75rem; color:var(--pri-high); margin-top:2px;"><b>Lý do trả về:</b> ${p.rejectReason}</div>` : ''}
+                            </td>
+                            <td><code style="background:#e2e8f0; padding:2px 4px; border-radius:3px;">${p.owner}</code></td>
+                            <td>${UIUtil.getPriorityBadge(p.priority)}</td>
+                            <td>${UIUtil.getStatusBadge(p.status)}</td>
+                            <td style="text-align:right;">${actions}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                document.getElementById('pyc-pagination-container').innerHTML = `
+                    <div class="pagination-info">Hiển thị ${begin + 1} - ${Math.min(begin + this.size, totalRows)} của tổng ${totalRows}</div>
+                    <button class="btn btn-secondary btn-sm" ${this.page === 1 ? 'disabled style="opacity:0.5;"' : ''} onclick="ViewPYC.setPage(${this.page - 1})">Trước</button>
+                    <button class="btn btn-secondary btn-sm" ${this.page === maxPage ? 'disabled style="opacity:0.5;"' : ''} onclick="ViewPYC.setPage(${this.page + 1})">Sau</button>
+                `;
+            },
+            setPage(p) { this.page = p; this.tableFetch(); },
+            openCreate() {
+                document.getElementById('pyc-action-form').reset();
+                document.getElementById('f-id').value = "";
+                document.getElementById('modal-headline').innerText = "Khởi tạo Phiếu yêu cầu mới";
+                Modal.open('form-modal');
+            },
+            openEdit(id) {
+                const item = DB.fetch().find(p => p.id == id);
+                if(!item) return;
+                document.getElementById('f-id').value = item.id;
+                document.getElementById('f-name').value = item.name;
+                document.getElementById('f-desc').value = item.desc;
+                document.getElementById('f-priority').value = item.priority;
+                document.getElementById('f-deadline').value = item.deadline;
+                document.getElementById('f-release').value = item.release;
+                document.getElementById('modal-headline').innerText = `Chỉnh sửa cấu trúc PYC #${item.id}`;
+                Modal.open('form-modal');
+            },
+            handleSave(e) {
+                e.preventDefault();
+                const id = document.getElementById('f-id').value;
+                const payload = {
+                    name: document.getElementById('f-name').value.trim(),
+                    desc: document.getElementById('f-desc').value.trim(),
+                    priority: document.getElementById('f-priority').value,
+                    deadline: document.getElementById('f-deadline').value,
+                    release: document.getElementById('f-release').value
+                };
+                if(id) { PYCService.updatePYC(id, payload); } else { PYCService.createPYC(payload); }
+                Modal.close('form-modal');
+                this.tableFetch();
+            },
+            submitApproval(id) {
+                if(confirm(`Xác nhận gửi duyệt Phiếu yêu cầu #${id} lên Trưởng phòng?`)) {
+                    PYCService.changeStatus(id, "Pending Approval", "PO gửi duyệt hồ sơ nghiệp vụ.");
+                    this.tableFetch();
+                }
+            },
+            promptNextStatus(id, currentStatus) {
+                let options = [];
+                if(currentStatus === 'Approved') options = ['In Progress', 'Cancelled'];
+                if(currentStatus === 'In Progress') options = ['Done', 'Cancelled'];
+                if(options.length === 0) return;
+                
+                const chosen = prompt(`Nhập trạng thái mục tiêu bạn muốn chuyển (${options.join(' / ')}):`);
+                if(!chosen) return;
+                
+                const match = options.find(o => o.toLowerCase() === chosen.trim().toLowerCase());
+                if(match) {
+                    PYCService.changeStatus(id, match, `Cập nhật tiến độ điều phối.`);
+                    this.tableFetch();
+                } else { alert('Trạng thái không hợp lệ.'); }
+            },
+            showAudit(id) {
+                const item = DB.fetchAllAdmin().find(p => p.id == id);
+                if(!item) return;
+                const node = document.getElementById('audit-timeline-content');
+                node.innerHTML = item.audit.map(log => `
+                    <div class="timeline-node">
+                        <div class="timeline-time">${log.time}</div>
+                        <div class="timeline-action">${log.text}</div>
+                    </div>
+                `).join('');
+                Modal.open('audit-modal');
+            }
+        };
+
+        /**
+         * MODULE 2: APPROVAL MANAGEMENT (ADMIN/MANAGER CONTROL PANELS)
+         */
+        const ViewApproval = {
+            render(container) {
+                const user = Auth.getUserCtx();
+                if(!user || user.role !== 'Manager') {
+                    container.innerHTML = `<div class="card-panel" style="color:var(--pri-high);">Bạn không đủ quyền truy cập vào Module Thẩm định cấp cao.</div>`;
+                    return;
+                }
+                const pendingList = DB.fetchAllAdmin().filter(p => p.status === 'Pending Approval');
+                
+                container.innerHTML = `
+                    <div class="card-panel">
+                        <h3 class="panel-title">Hàng đợi phiếu yêu cầu phát triển cần thẩm định</h3>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:80px;">Mã số</th>
+                                    <th>Nội dung yêu cầu kỹ thuật</th>
+                                    <th style="width:90px;">Tác giả</th>
+                                    <th style="width:110px;">Mức ưu tiên</th>
+                                    <th style="width:200px; text-align:right;">Quyết định phê duyệt</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${pendingList.length === 0 ? '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">Hàng đợi trống. Không có phiếu tồn đọng.</td></tr>' :
+                                pendingList.map(p => `
+                                    <tr>
+                                        <td><b>#${p.id}</b></td>
+                                        <td>
+                                            <div style="font-weight:600; color:var(--neutral-dark);">${p.name}</div>
+                                            <div style="font-size:0.85rem; color:var(--text-main); margin-top:4px;">${p.desc}</div>
+                                        </td>
+                                        <td><code>${p.owner}</code></td>
+                                        <td>${UIUtil.getPriorityBadge(p.priority)}</td>
+                                        <td style="text-align:right;">
+                                            <button class="btn btn-success btn-sm" onclick="ViewApproval.handleApprove(${p.id})">Approve</button>
+                                            <button class="btn btn-danger btn-sm" onclick="ViewApproval.openRejectModal(${p.id})">Reject</button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            },
+            handleApprove(id) {
+                if(confirm(`Xác nhận phê duyệt và cấp quyền triển khai cho PYC #${id}?`)) {
+                    PYCService.approvePYC(id);
+                    this.render(document.getElementById('viewport'));
+                }
+            },
+            openRejectModal(id) {
+                document.getElementById('f-reject-id').value = id;
+                document.getElementById('f-reject-reason').value = "";
+                Modal.open('reject-modal');
+            },
+            confirmReject(e) {
+                e.preventDefault();
+                const id = document.getElementById('f-reject-id').value;
+                const reason = document.getElementById('f-reject-reason').value.trim();
+                PYCService.rejectPYC(id, reason);
+                Modal.close('reject-modal');
+                this.render(document.getElementById('viewport'));
+            }
+        };
+
+        /**
+         * MODULE 4: REPORTING ENGINE WITH INTEGRATED CSV EXPORT
+         */
+        const ViewReports = {
+            start: "", end: "",
+            render(container) {
+                container.innerHTML = `
+                    <div class="card-panel">
+                        <h3 class="panel-title">Trích xuất tiến độ theo mốc phát hành (Release Date)</h3>
+                        <div class="search-filter-layout">
+                            <div class="sf-cell" style="width:35%;">
+                                <input type="date" id="rep-start" class="form-input" value="${this.start}">
+                            </div>
+                            <div class="sf-cell" style="width:35%;">
+                                <input type="date" id="rep-end" class="form-input" value="${this.end}">
+                            </div>
+                            <div class="sf-cell" style="width:30%; text-align:right; padding-right:0;">
+                                <button class="btn btn-primary" onclick="ViewReports.executeFilter()">Lọc dữ liệu</button>
+                                <button class="btn btn-success" style="background-color:#16a34a;" onclick="ViewReports.exportCSV()">Xuất CSV</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-panel">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:80px;">Mã số</th>
+                                    <th>Tên Phiếu yêu cầu (PYC)</th>
+                                    <th style="width:90px;">Phụ trách</th>
+                                    <th style="width:120px;">Mốc phát hành</th>
+                                    <th style="width:140px;">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="report-table-body">
+                                <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">Thiết lập khoảng thời gian để kết xuất dữ liệu.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                if(this.start || this.end) this.executeFilter();
+            },
+            executeFilter() {
+                this.start = document.getElementById('rep-start').value;
+                this.end = document.getElementById('rep-end').value;
+                let dataset = DB.fetch();
+                if(this.start) dataset = dataset.filter(p => p.release >= this.start);
+                if(this.end) dataset = dataset.filter(p => p.release <= this.end);
+
+                const tbody = document.getElementById('report-table-body');
+                if(dataset.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">Không tìm thấy dữ liệu phù hợp.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = dataset.map(p => `
+                    <tr>
+                        <td><b>#${p.id}</b></td>
+                        <td><div style="font-weight:600; color:var(--neutral-dark);">${p.name}</div></td>
+                        <td><code>${p.owner}</code></td>
+                        <td><span style="font-family:monospace;">${p.release}</span></td>
+                        <td>${UIUtil.getStatusBadge(p.status)}</td>
+                    </tr>
+                `).join('');
+            },
+            exportCSV() {
+                this.start = document.getElementById('rep-start').value;
+                this.end = document.getElementById('rep-end').value;
+                let dataset = DB.fetch();
+                if(this.start) dataset = dataset.filter(p => p.release >= this.start);
+                if(this.end) dataset = dataset.filter(p => p.release <= this.end);
+
+                if(dataset.length === 0) { alert('Hàng dữ liệu trống.'); return; }
+                
+                let csvString = '\uFEFF'; 
+                csvString += 'Mã số,Tên phiếu yêu cầu,Phụ trách,Độ ưu tiên,Hạn CNTT,Ngày phát hành,Trạng thái\n';
+                dataset.forEach(p => {
+                    const cleanName = p.name.replace(/"/g, '""');
+                    csvString += `"${p.id}","${cleanName}","${p.owner}","${p.priority}","${p.deadline}","${p.release}","${p.status}"\n`;
+                });
+
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                const downloadNode = document.createElement('a');
+                downloadNode.href = URL.createObjectURL(blob);
+                downloadNode.setAttribute('download', `Bao_Cao_Release_SmartCA_${new Date().toISOString().slice(0,10)}.csv`);
+                document.body.appendChild(downloadNode);
+                downloadNode.click();
+                document.body.removeChild(downloadNode);
+            }
+        };
+
+        // RUN AND INITIALIZE APPLICATION APPLICATION ENGINE
+        document.addEventListener("DOMContentLoaded", () => {
+            DB.init();
+            Auth.checkSession(); // Validate login session state on refresh
+        });
+    </script>
+</body>
+</html>
